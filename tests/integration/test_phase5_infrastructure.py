@@ -578,6 +578,8 @@ def test_workspace_boundaries_nested_links_and_powershell_tree_timeout(tmp_path:
         os.environ["PERSONAL_AI_OPERATOR_TOKEN"] = "ps-secret-leak-check"
         try:
             ok_args = {"command": "Write-Output \"ENV=$($env:PERSONAL_AI_OPERATOR_TOKEN) TOK=ghp_SecretTokenValue123456\""}
+            # Allow for a cold Windows PowerShell start on hosted runners.
+            started = time.monotonic()
             ok_res = executor.execute_tool(
                 tool_name="run_powershell",
                 operation="execute",
@@ -585,9 +587,16 @@ def test_workspace_boundaries_nested_links_and_powershell_tree_timeout(tmp_path:
                 arguments=ok_args,
                 grant=_make_grant("run_powershell", "execute", ok_args),
                 redeem_fn=_allow_redeem,
-                timeout_sec=10.0,
+                timeout_sec=30.0,
             )
-            assert ok_res.success is True
+            elapsed = time.monotonic() - started
+            if not ok_res.success:
+                details = ok_res.output or {}
+                pytest.fail(
+                    f"PowerShell redaction probe failed after {elapsed:.2f}s "
+                    f"(timeout=30s, timed_out={details.get('timed_out')}, "
+                    f"returncode={details.get('returncode')})"
+                )
             assert "ps-secret-leak-check" not in ok_res.output["stdout"]
             assert "ghp_SecretTokenValue123456" not in ok_res.output["stdout"]
             assert REDACTED in ok_res.output["stdout"]
