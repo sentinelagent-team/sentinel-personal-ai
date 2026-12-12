@@ -1,0 +1,52 @@
+# Environments and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+*.vault.json
+*.pub.json
+secrets/
+tokens/
+
+# Python virtualenvs and build artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Databases, logs, and local runtime state
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db-wal
+*.db-shm
+*.db-journal
+*.execution-lock
+*.manifest.json
+*.bak
+*.pre-restore.bak
+*.log
+logs/
+data/
+workspaces/
+runtime_state/
+
+# Test / lint caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sentinel Personal AI — Command Centre</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg); color: var(--text); padding: 18px;
+    }
+    h1, h2, h3 { margin: 0 0 8px 0; font-weight: 600; }
+    .container { max-width: 1280px; margin: 0 auto; display: grid; gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 950px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px;
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn {
+      background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 12px; font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+    .tab-btn.active { background: var(--accent); color: #082f49; border-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: grid; gap: 14px; }
+    input, textarea, select {
+      background: #090e1a; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 13px;
+    }
+    textarea { width: 100%; min-height: 68px; resize: vertical; }
+    button {
+      background: var(--accent); color: #082f49; border: none; border-radius: 6px;
+      padding: 8px 13px; font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--err); color: white; }
+    button.ok { background: var(--ok); color: #052e16; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+      background: #334155; color: var(--text);
+    }
+    .badge.completed, .badge.active, .badge.ok, .badge.approved, .badge.sent, .badge.available { background: #14532d; color: #86efac; }
+    .badge.awaiting_approval, .badge.planned, .badge.pending, .badge.pending_approval, .badge.approval_required, .badge.scheduled, .badge.mock, .badge.unavailable { background: #78350f; color: #fde68a; }
+    .badge.failed, .badge.quarantined, .badge.rejected, .badge.disabled, .badge.unhealthy, .badge.expired, .badge.invalidated { background: #7f1d1d; color: #fca5a5; }
+    .badge.running, .badge.processing, .badge.retry_wait { background: #0c4a6e; color: #7dd3fc; }
+    .badge.cancelled, .badge.partial, .badge.stopped { background: #3f3f46; color: #e4e4e7; }
+    .item { border-top: 1px solid var(--border); padding: 10px 0; }
+    .item:first-child { border-top: none; }
+    pre {
+      background: #090e1a; padding: 8px; border-radius: 6px;
+      overflow-x: auto; font-size: 12px; color: #cbd5e1; margin: 6px 0;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .stat-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .stat-num { font-size: 22px; font-weight: 700; color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card row" style="justify-content: space-between;">
+      <div>
+        <h1>Sentinel Personal AI</h1>
+        <div class="muted">Unified Multi-Agent Ecosystem &amp; SentinelAgent Zero-Trust Boundary</div>
+      </div>
+      <div class="row">
+        <span id="connStatusBadge" class="badge stopped">Disconnected</span>
+        <span id="loadingIndicator" class="muted" style="display:none;">Loading...</span>
+        <input id="tokenInput" type="password" placeholder="Operator bearer token" style="width:220px;" />
+        <button onclick="unlockToken()">Connect</button>
+        <button class="secondary" onclick="refreshState()">Refresh</button>
+      </div>
+    </div>
+
+    <div id="statusBanner" class="card" style="display:none; border-color: var(--ok); color: #86efac;"></div>
+    <div id="errorBanner" class="card" style="display:none; border-color: var(--err); color: #fca5a5;"></div>
+
+    <div class="tabs" id="navTabs">
+      <button class="tab-btn active" onclick="showTab('overview', this)">Overview</button>
+      <button class="tab-btn" onclick="showTab('command', this)">Command Centre</button>
+      <button class="tab-btn" onclick="showTab('agents', this)">Agents</button>
+      <button class="tab-btn" onclick="showTab('approvals', this)">Approvals (<span id="appBadge">0</span>)</button>
+      <button class="tab-btn" onclick="showTab('tasks', this)">Tasks &amp; Flows</button>
+      <button class="tab-btn" onclick="showTab('email', this)">Email</button>
+      <button class="tab-btn" onclick="showTab('messaging', this)">Messaging</button>
+      <button class="tab-btn" onclick="showTab('daily', this)">Daily Assistant</button>
+      <button class="tab-btn" onclick="showTab('knowledge', this)">Knowledge</button>
+      <button class="tab-btn" onclick="showTab('voice', this)">Voice &amp; Calls</button>
+      <button class="tab-btn" onclick="showTab('audit', this)">Security &amp; Audit</button>
+    </div>
+
+    <!-- 1. Overview -->
+    <div id="tab-overview" class="tab-panel active">
+      <div class="grid-3" id="overviewStats"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h2>Operational &amp; Security Health</h2>
+          <div id="healthBox" class="muted">Enter operator token and click Connect.</div>
+        </div>
+        <div class="card">
+          <h2>Background Worker &amp; Queues</h2>
+          <div id="workerHealthBox" class="muted">Waiting...</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Connected &amp; Mock Providers</h2>
+        <div id="connectionsBox" class="muted">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- 2. Command Centre -->
+    <div id="tab-command" class="tab-panel">
+      <div class="card">
+        <h2>Command Centre</h2>
+        <div class="muted" style="margin-bottom:8px;">Submit single-agent or compound multi-agent instructions. Protected steps pause automatically for approval.</div>
+        <textarea id="cmdInput" placeholder="e.g. Prepare a report from my project documents, email it to my professor, and remind me tomorrow to follow up"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button onclick="submitCommand(true)">Plan &amp; Execute</button>
+          <button class="secondary" onclick="submitCommand(false)">Plan Only</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Active Task &amp; Delegation Progress</h2>
+        <div id="cmdResultBox" class="muted">Submit a command or select a recent task to inspect step-by-step delegation and results.</div>
+      </div>
+    </div>
+
+    <!-- 3. Agents -->
+    <div id="tab-agents" class="tab-panel">
+      <div class="card">
+        <h2>Specialized Agents Registry</h2>
+        <div class="muted" style="margin-bottom:8px;">Availability reflects real backend state (active, disabled, unavailable credentials/dependencies, or unhealthy SentinelAgent).</div>
+        <div id="agentsBox" class="muted">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- 4. Approvals -->
+    <div id="tab-approvals" class="tab-panel">
+      <div class="card">
+        <h2>Pending Approvals</h2>
+        <div id="approvalsBox" class="muted">None</div>
+      </div>
+      <div class="card">
+        <h2>Recent Approval Decisions &amp; Expiry History</h2>
+        <div id="approvalHistoryBox" class="muted">No past approval decisions yet.</div>
+      </div>
+    </div>
+
+    <!-- 5. Tasks -->
+    <div id="tab-tasks" class="tab-panel">
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <h2>Tasks &amp; Multi-Agent Workflows</h2>
+          <button id="reconcileBtn" class="secondary" style="display:none;" onclick="reconcileOutcomes()">Reconcile Outcomes (<span id="pendingOutCount">0</span>)</button>
+        </div>
+        <div id="tasksBox" class="muted">No tasks yet.</div>
+      </div>
+    </div>
+
+    <!-- 6. Email -->
+    <div id="tab-email" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Email Inbox &amp; OAuth</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="emailSearchInput" placeholder="Search email..." style="flex:1;" />
+            <button class="secondary" onclick="searchEmail()">Search</button>
+            <button class="secondary" onclick="emailOAuthUrl()">OAuth Connect</button>
+          </div>
+          <div id="emailInboxBox" class="muted">Loading...</div>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h2>Drafts Editor (Send Always Gated)</h2>
+            <button class="secondary" onclick="clearDraftEditor()">New Draft</button>
+          </div>
+          <div id="draftEditBanner" class="muted" style="margin-bottom:6px;">Creating new draft (save first, then request gated send).</div>
+          <div class="row" style="margin-bottom:6px;">
+            <input id="draftTo" placeholder="To (comma-separated emails)" style="flex:1;" />
+            <input id="draftCc" placeholder="CC (optional)" style="flex:1;" />
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <input id="draftSubject" placeholder="Subject" style="flex:1;" />
+            <input id="draftAttachments" placeholder="Attachments (workspace rel paths, comma-separated)" style="flex:1;" />
+          </div>
+          <textarea id="draftBody" placeholder="Draft body (saved locally/provider; sending always creates a pending operator approval)"></textarea>
+          <div class="row" style="margin-top:6px;">
+            <button id="saveDraftBtn" onclick="saveDraft()">Save New Draft</button>
+            <button id="sendSelectedDraftBtn" class="ok" disabled onclick="requestSelectedDraftSend()">Request Gated Send (Selected Draft)</button>
+          </div>
+          <div id="emailDraftsErrorBox" class="muted" style="color:#fca5a5;margin-top:6px;"></div>
+          <div id="emailDraftsBox" style="margin-top:10px;" class="muted"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7. Messaging -->
+    <div id="tab-messaging" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Messaging Conversations</h2>
+          <div id="msgConvsBox" class="muted">Loading...</div>
+        </div>
+        <div class="card">
+          <h2>Conversation Viewer &amp; Sandbox Simulator</h2>
+          <div id="msgThreadBox" class="muted">Select a conversation to view messages.</div>
+          <div class="row" style="margin-top:10px;">
+            <input id="msgSimInput" placeholder="Simulate inbound sandbox message..." style="flex:1;" />
+            <button class="secondary" onclick="simulateInboundMsg()">Simulate Inbound</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Telegram Mobile Command Centre</h2>
+        <div id="telegramMobileBox" class="muted">Waiting...</div>
+      </div>
+      <div class="card">
+        <h2>Scheduled Messages (Approval &amp; SentinelAgent Gated)</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <input id="schedConvId" placeholder="Recipient conversation ID (e.g. tg-chat-101)" value="tg-chat-101" style="width:210px;" />
+          <input id="schedFor" placeholder="Schedule time (e.g. in 5m or ISO UTC)" value="in 5m" style="width:200px;" />
+          <input id="schedTz" placeholder="Timezone (e.g. UTC)" style="width:120px;" />
+          <input id="schedText" placeholder="Scheduled message text..." style="flex:1;" />
+          <button onclick="createScheduledMessage()">Queue Scheduled Send</button>
+        </div>
+        <div class="muted" style="margin-bottom:8px;">Queued messages start in <code>pending_approval</code> and are never sent until operator-approved and authorized by SentinelAgent when due.</div>
+        <div id="scheduledMsgsBox" class="muted">No scheduled messages.</div>
+      </div>
+    </div>
+
+    <!-- 8. Daily Assistant -->
+    <div id="tab-daily" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Personal Tasks &amp; Reminders</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="dailyTaskTitle" placeholder="New daily task..." style="flex:1;" />
+            <select id="dailyTaskPrio"><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select>
+            <button onclick="createDailyTask()">Add Task</button>
+          </div>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="dailyRemTitle" placeholder="Reminder text..." style="flex:1;" />
+            <input id="dailyRemAt" placeholder="tomorrow 09:00" style="width:150px;" value="tomorrow 09:00" />
+            <button class="secondary" onclick="createDailyReminder()">Add Reminder</button>
+            <button class="secondary" onclick="pollReminders()">Poll Due</button>
+          </div>
+          <div id="dailyTasksBox" class="muted"></div>
+          <h3 style="margin-top:12px;">Reminders</h3>
+          <div id="dailyRemsBox" class="muted"></div>
+        </div>
+        <div class="card">
+          <h2>Schedule &amp; Daily Briefing</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="evtTitle" placeholder="Calendar event title..." style="flex:1;" />
+            <input id="evtStart" placeholder="tomorrow 10:00" style="width:150px;" value="tomorrow 10:00" />
+            <button onclick="createDailyEvent()">Schedule Event</button>
+            <button class="secondary" onclick="loadBriefing()">Refresh Briefing</button>
+          </div>
+          <div id="dailyEventsBox" class="muted"></div>
+          <pre id="briefingBox">Click Refresh Briefing to view today's overview.</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 9. Knowledge -->
+    <div id="tab-knowledge" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Import &amp; Indexed Documents (SQLite FTS5)</h2>
+          <div class="row" style="margin-bottom:6px;">
+            <input id="kbTitle" placeholder="Note/Doc Title" style="flex:1;" />
+            <input id="kbCollection" placeholder="collection" value="project" style="width:120px;" />
+          </div>
+          <textarea id="kbContent" placeholder="Paste Markdown/notes to index into local FTS5 knowledge base..."></textarea>
+          <div class="row" style="margin-top:6px;">
+            <button onclick="importKbText()">Import Note</button>
+            <input id="kbFilePath" placeholder="Workspace file path (txt/md/csv/pdf/docx)" style="flex:1;" />
+            <button class="secondary" onclick="importKbFile()">Import File</button>
+          </div>
+          <div id="kbDocsBox" style="margin-top:10px;" class="muted"></div>
+        </div>
+        <div class="card">
+          <h2>Search &amp; Grounded Q&amp;A (Citations Separated)</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="kbQuestion" placeholder="Ask a question about indexed documents..." style="flex:1;" />
+            <button onclick="askKb()">Ask Grounded</button>
+          </div>
+          <pre id="kbAnswerBox">Retrieved facts &amp; source citations will appear here.</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 10. Voice & Calls -->
+    <div id="tab-voice" class="tab-panel">
+      <div class="card">
+        <h2>Voice &amp; Call Agent (Local STT/TTS + Gated Telephony)</h2>
+        <div id="voiceStatusBox" class="muted" style="margin-bottom:8px;"></div>
+        <div class="row" style="margin-bottom:8px;">
+          <input id="voiceInput" placeholder="Speak / dictate a voice command or response text..." style="flex:1;" />
+          <label class="row muted"><input id="voiceAloud" type="checkbox" /> Windows TTS Aloud</label>
+          <button onclick="sendVoiceCommand()">Run Voice Command</button>
+          <button class="secondary" onclick="voiceSpeak()">TTS Test</button>
+        </div>
+        <div id="voiceHistoryBox" class="muted"></div>
+      </div>
+    </div>
+
+    <!-- 11. Security & Audit -->
+    <div id="tab-audit" class="tab-panel">
+      <div class="card">
+        <h2>Security Summary &amp; Outage Visibility</h2>
+        <div id="securitySummaryBox" class="muted">Waiting...</div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom:8px;">
+          <h2>Security &amp; Audit Trace Explorer</h2>
+          <div class="row">
+            <select id="auditDecisionFilter" onchange="applyAuditFilter()">
+              <option value="all">All Events</option>
+              <option value="denials">Denials &amp; Errors</option>
+              <option value="approvals">Approvals &amp; Re-Auth</option>
+            </select>
+            <input id="traceFilter" placeholder="Filter by trace_id or task_id..." style="width:240px;" />
+            <button class="secondary" onclick="searchAudit()">Lookup Trace</button>
+          </div>
+        </div>
+        <div id="auditBox" class="muted">No audit events yet.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const storeKey = "sentinel_personal_ai_operator_token";
+let activeConvId = "tg-chat-101";
+let selectedDraftId = null;
+let lastActiveTaskId = null;
+let latestState = null;
+let loadedAuditEvents = [];
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function getToken() { return sessionStorage.getItem(storeKey) || ""; }
+
+function showTab(name, btn) {
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  const el = document.getElementById("tab-" + name);
+  if (el) el.classList.add("active");
+  if (btn) {
+    btn.classList.add("active");
+  } else {
+    document.querySelectorAll(".tab-btn").forEach(b => {
+      if ((b.getAttribute("onclick") || "").includes(`'${name}'`)) b.classList.add("active");
+    });
+  }
+}
+
+function unlockToken() {
+  const val = document.getElementById("tokenInput").value.trim();
+  if (!val) return;
+  sessionStorage.setItem(storeKey, val);
+  refreshState();
+}
+
+function showError(msg) {
+  const banner = document.getElementById("errorBanner");
+  if (!msg) { banner.style.display = "none"; banner.textContent = ""; return; }
+  banner.style.display = "block";
+  banner.textContent = msg;
+}
+
+function showStatus(msg) {
+  const banner = document.getElementById("statusBanner");
+  if (!msg) { banner.style.display = "none"; banner.textContent = ""; return; }
+  banner.style.display = "block";
+  banner.textContent = msg;
+}
+
+function setLoading(on) {
+  const ind = document.getElementById("loadingIndicator");
+  if (ind) ind.style.display = on ? "inline" : "none";
+}
+
+async function apiFetch(path, options = {}) {
+  const token = getToken();
+  if (!token) { showError("Please enter the operator token from startup logs."); throw new Error("Missing token"); }
+  setLoading(true);
+  try {
+    const headers = Object.assign({ "Authorization": "Bearer " + token, "Content-Type": "application/json" }, options.headers || {});
+    const resp = await fetch(path, Object.assign({}, options, { headers }));
+    if (resp.status === 401) {
+      const badge = document.getElementById("connStatusBadge");
+      if (badge) { badge.className = "badge failed"; badge.textContent = "Unauthorized"; }
+    }
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.detail || ("HTTP " + resp.status));
+    }
+    return await resp.json();
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function submitCommand(execute) {
+  const cmd = document.getElementById("cmdInput").value.trim();
+  if (!cmd) return;
+  await submitCommandText(cmd, execute);
+}
+
+async function submitCommandText(cmd, execute = true) {
+  try {
+    showError("");
+    showStatus("");
+    const res = await apiFetch("/api/commands", { method: "POST", body: JSON.stringify({ command_text: cmd, execute }) });
+    if (res.task && res.task.id) lastActiveTaskId = res.task.id;
+    showStatus(`Command submitted: ${res.task?.id || ""} (${res.task?.status || ""})`);
+    await refreshState();
+  } catch (e) { showError("Command failed: " + e.message); }
+}
+
+async function decideApproval(btn, id, approve) {
+  try {
+    showError("");
+    showStatus("");
+    if (btn) btn.disabled = true;
+    const res = await apiFetch(`/api/approvals/${encodeURIComponent(id)}/decide`, {
+      method: "POST", body: JSON.stringify({ approve, reason: approve ? "Operator approved via UI" : "Operator rejected via UI" })
+    });
+    if (res.task && res.task.id) lastActiveTaskId = res.task.id;
+    showStatus(`Approval ${id}: ${res.approval?.status || (approve ? "approved" : "rejected")}`);
+    await refreshState();
+  } catch (e) { showError("Approval decision failed: " + e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+async function toggleAgent(btn, agentId, enabled) {
+  try {
+    showError("");
+    if (btn) btn.disabled = true;
+    const res = await apiFetch(`/api/agents/${encodeURIComponent(agentId)}/toggle`, { method: "POST", body: JSON.stringify({ enabled }) });
+    showStatus(`Agent ${agentId} is now ${res.agent?.status || (enabled ? "active" : "disabled")}`);
+    await refreshState();
+  } catch (e) { showError("Toggle failed: " + e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+async function cancelTask(taskId) {
+  try { await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" }); await refreshState(); }
+  catch (e) { showError("Cancel failed: " + e.message); }
+}
+
+async function resumeTask(taskId) {
+  try {
+    const res = await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}/resume`, { method: "POST" });
+    if (res.task && res.task.id) lastActiveTaskId = res.task.id;
+    await refreshState();
+  } catch (e) { showError("Resume failed: " + e.message); }
+}
+
+async function editPath(taskId, stepId, currentPath) {
+  const next = prompt("Edit relative workspace path:", currentPath || "");
+  if (next === null || !next.trim()) return;
+  try {
+    await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}/steps/${encodeURIComponent(stepId)}/edit`, {
+      method: "POST", body: JSON.stringify({ arguments: { path: next.trim() } })
+    });
+    await refreshState();
+  } catch (e) { showError("Edit step failed: " + e.message); }
+}
+
+async function reconcileOutcomes() {
+  try {
+    const res = await apiFetch("/api/outcomes/reconcile", { method: "POST" });
+    showStatus(`Outcome reconciliation: ${res.reconciled} reconciled, ${res.remaining} remaining.`);
+    await refreshState();
+  } catch (e) { showError("Outcome reconciliation failed: " + e.message); }
+}
+
+async function searchEmail() {
+  try {
+    const q = document.getElementById("emailSearchInput").value.trim();
+    const res = await apiFetch(`/api/email/search?q=${encodeURIComponent(q)}`);
+    renderEmailInbox(res.messages || [], null);
+  } catch (e) { showError("Email search failed: " + e.message); }
+}
+
+async function emailOAuthUrl() {
+  try {
+    const res = await apiFetch("/api/email/oauth/authorize", { method: "POST" });
+    showStatus(res.authorization_url ? ("OAuth URL: " + res.authorization_url) : (res.note || "OAuth checked."));
+  } catch (e) { showError("OAuth info: " + e.message); }
+}
+
+function clearDraftEditor() {
+  selectedDraftId = null;
+  document.getElementById("draftTo").value = "";
+  document.getElementById("draftCc").value = "";
+  document.getElementById("draftSubject").value = "";
+  document.getElementById("draftAttachments").value = "";
+  document.getElementById("draftBody").value = "";
+  document.getElementById("draftEditBanner").textContent = "Creating new draft (save first, then request gated send).";
+  document.getElementById("saveDraftBtn").textContent = "Save New Draft";
+  document.getElementById("sendSelectedDraftBtn").disabled = true;
+}
+
+function openDraftForEdit(draftId) {
+  const drafts = latestState?.email?.drafts || [];
+  const d = drafts.find(x => x.id === draftId);
+  if (!d) return;
+  selectedDraftId = d.id;
+  const toList = d.to || (d.toRecipients || []).map(r => r.emailAddress?.address).filter(Boolean);
+  const ccList = d.cc || (d.ccRecipients || []).map(r => r.emailAddress?.address).filter(Boolean);
+  document.getElementById("draftTo").value = toList.join(", ");
+  document.getElementById("draftCc").value = ccList.join(", ");
+  document.getElementById("draftSubject").value = d.subject || "";
+  document.getElementById("draftAttachments").value = (d.attachments || []).join(", ");
+  document.getElementById("draftBody").value = d.body_text || d.body?.content || "";
+  document.getElementById("draftEditBanner").textContent = `Editing draft: ${d.id} (status=${d.status || "draft"})`;
+  document.getElementById("saveDraftBtn").textContent = "Update Draft";
+  document.getElementById("sendSelectedDraftBtn").disabled = (String(d.status || "").toLowerCase() === "sent");
+}
+
+function startReplyDraft(sender, subject) {
+  clearDraftEditor();
+  document.getElementById("draftTo").value = sender || "";
+  document.getElementById("draftSubject").value = subject && !subject.toLowerCase().startsWith("re:") ? ("Re: " + subject) : (subject || "");
+  showTab("email");
+}
+
+async function saveDraft() {
+  try {
+    showError("");
+    showStatus("");
+    const to = document.getElementById("draftTo").value.split(",").map(s => s.trim()).filter(Boolean);
+    const cc = document.getElementById("draftCc").value.split(",").map(s => s.trim()).filter(Boolean);
+    const attachments = document.getElementById("draftAttachments").value.split(",").map(s => s.trim()).filter(Boolean);
+    const subject = document.getElementById("draftSubject").value.trim();
+    const body = document.getElementById("draftBody").value.trim();
+    let res;
+    if (selectedDraftId) {
+      res = await apiFetch(`/api/email/drafts/${encodeURIComponent(selectedDraftId)}`, {
+        method: "PUT", body: JSON.stringify({ to, cc, subject, body, attachments })
+      });
+      showStatus(`Updated draft ${res.draft?.id || selectedDraftId}.`);
+    } else {
+      res = await apiFetch("/api/email/drafts", {
+        method: "POST", body: JSON.stringify({ to, cc, subject, body, attachments })
+      });
+      if (res.draft && res.draft.id) selectedDraftId = res.draft.id;
+      showStatus(`Saved new draft ${selectedDraftId || ""}.`);
+    }
+    await refreshState();
+    if (selectedDraftId) openDraftForEdit(selectedDraftId);
+  } catch (e) { showError("Save draft failed: " + e.message); }
+}
+
+async function requestSelectedDraftSend() {
+  if (!selectedDraftId) { showError("Save or select a draft first before requesting send."); return; }
+  await requestDraftSend(selectedDraftId);
+}
+
+async function requestDraftSend(draftId) {
+  try {
+    showError("");
+    showStatus("");
+    const res = await apiFetch(`/api/email/drafts/${encodeURIComponent(draftId)}/request-send`, { method: "POST" });
+    if (res.task && res.task.id) lastActiveTaskId = res.task.id;
+    showStatus(`Gated send queued for approval: draft=${draftId}, approval=${res.approval?.id || "-"}. Approve in Approvals tab to send.`);
+    await refreshState();
+    showTab("approvals");
+  } catch (e) { showError("Request gated send failed: " + e.message); }
+}
+
+async function createScheduledMessage() {
+  const conversation_id = document.getElementById("schedConvId").value.trim() || "tg-chat-101";
+  const text = document.getElementById("schedText").value.trim();
+  const scheduled_for = document.getElementById("schedFor").value.trim() || "in 5m";
+  const tz = document.getElementById("schedTz").value.trim() || null;
+  if (!text) return;
+  try {
+    showError("");
+    showStatus("");
+    const res = await apiFetch("/api/messaging/scheduled", {
+      method: "POST", body: JSON.stringify({ conversation_id, text, scheduled_for, timezone: tz })
+    });
+    document.getElementById("schedText").value = "";
+    showStatus(`Scheduled message queued (${res.job?.id}) awaiting operator approval (${res.approval?.id}).`);
+    await refreshState();
+  } catch (e) { showError("Schedule message failed: " + e.message); }
+}
+
+async function cancelScheduledMessage(jobId) {
+  try {
+    showError("");
+    await apiFetch(`/api/messaging/scheduled/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
+    showStatus(`Scheduled message ${jobId} cancelled.`);
+    await refreshState();
+  } catch (e) { showError("Cancel scheduled message failed: " + e.message); }
+}
+
+async function openConversation(cid) {
+  activeConvId = cid;
+  try {
+    const res = await apiFetch(`/api/messaging/conversations/${encodeURIComponent(cid)}/messages`);
+    document.getElementById("msgThreadBox").innerHTML = (res.messages || []).map(m =>
+      `<div class="item"><b>${esc(m.sender)}</b> <span class="badge">${esc(m.direction)}</span> <span class="badge ${esc(m.status)}">${esc(m.status)}</span> <span class="muted">${esc(m.created_at)}</span><div>${esc(m.body_text)}</div></div>`
+    ).join("") || "<span class='muted'>No messages.</span>";
+  } catch (e) { showError("Load conversation failed: " + e.message); }
+}
+
+async function simulateInboundMsg() {
+  const text = document.getElementById("msgSimInput").value.trim();
+  if (!text) return;
+  try {
+    await apiFetch("/api/messaging/sandbox/inbound", { method: "POST", body: JSON.stringify({ conversation_id: activeConvId, text }) });
+    document.getElementById("msgSimInput").value = "";
+    await openConversation(activeConvId);
+    await refreshState();
+  } catch (e) { showError("Sandbox message failed: " + e.message); }
+}
+
+async function createDailyTask() {
+  const title = document.getElementById("dailyTaskTitle").value.trim();
+  const priority = document.getElementById("dailyTaskPrio").value;
+  if (!title) return;
+  try {
+    await apiFetch("/api/daily/tasks", { method: "POST", body: JSON.stringify({ title, priority }) });
+    document.getElementById("dailyTaskTitle").value = "";
+    await refreshState();
+  } catch (e) { showError("Daily task failed: " + e.message); }
+}
+
+async function completeDailyTask(tid) {
+  try { await apiFetch(`/api/daily/tasks/${encodeURIComponent(tid)}/complete`, { method: "POST" }); await refreshState(); }
+  catch (e) { showError("Complete task failed: " + e.message); }
+}
+
+async function createDailyReminder() {
+  const title = document.getElementById("dailyRemTitle").value.trim();
+  const remind_at = document.getElementById("dailyRemAt").value.trim();
+  if (!title) return;
+  try {
+    await apiFetch("/api/daily/reminders", { method: "POST", body: JSON.stringify({ title, remind_at }) });
+    document.getElementById("dailyRemTitle").value = "";
+    await refreshState();
+  } catch (e) { showError("Reminder failed: " + e.message); }
+}
+
+async function pollReminders() {
+  try {
+    const res = await apiFetch("/api/daily/reminders/poll", { method: "POST" });
+    showStatus(`Polled due reminders: ${res.count} fired.`);
+    await refreshState();
+  } catch (e) { showError("Poll failed: " + e.message); }
+}
+
+async function createDailyEvent() {
+  const title = document.getElementById("evtTitle").value.trim();
+  const start_at = document.getElementById("evtStart").value.trim();
+  if (!title) return;
+  try {
+    await apiFetch("/api/daily/events", { method: "POST", body: JSON.stringify({ title, start_at }) });
+    document.getElementById("evtTitle").value = "";
+    await refreshState();
+  } catch (e) { showError("Schedule event failed: " + e.message); }
+}
+
+async function loadBriefing() {
+  try {
+    const b = await apiFetch("/api/daily/briefing");
+    document.getElementById("briefingBox").textContent = JSON.stringify(b, null, 2);
+  } catch (e) { showError("Briefing failed: " + e.message); }
+}
+
+async function importKbText() {
+  const title = document.getElementById("kbTitle").value.trim();
+  const content = document.getElementById("kbContent").value.trim();
+  const collection = document.getElementById("kbCollection").value.trim() || "general";
+  if (!title || !content) return;
+  try {
+    await apiFetch("/api/knowledge/import-text", { method: "POST", body: JSON.stringify({ title, content, collection }) });
+    document.getElementById("kbTitle").value = "";
+    document.getElementById("kbContent").value = "";
+    await refreshState();
+  } catch (e) { showError("Import failed: " + e.message); }
+}
+
+async function importKbFile() {
+  const path = document.getElementById("kbFilePath").value.trim();
+  const collection = document.getElementById("kbCollection").value.trim() || "general";
+  if (!path) return;
+  try {
+    await apiFetch("/api/knowledge/import-file", { method: "POST", body: JSON.stringify({ path, collection }) });
+    document.getElementById("kbFilePath").value = "";
+    await refreshState();
+  } catch (e) { showError("Import file failed: " + e.message); }
+}
+
+async function askKb() {
+  const question = document.getElementById("kbQuestion").value.trim();
+  if (!question) return;
+  try {
+    const res = await apiFetch("/api/knowledge/ask", { method: "POST", body: JSON.stringify({ question }) });
+    document.getElementById("kbAnswerBox").textContent =
+      `Grounded: ${res.grounded}\n\nRetrieved Facts:\n${res.answer_text}\n\nAssumptions/Gaps:\n- ${(res.assumptions_and_gaps || []).join("\n- ")}`;
+  } catch (e) { showError("Knowledge Q&A failed: " + e.message); }
+}
+
+async function sendVoiceCommand() {
+  const text = document.getElementById("voiceInput").value.trim();
+  const speak_aloud = document.getElementById("voiceAloud").checked;
+  if (!text) return;
+  try {
+    await apiFetch("/api/voice/command", { method: "POST", body: JSON.stringify({ text, speak_aloud }) });
+    document.getElementById("voiceInput").value = "";
+    await refreshState();
+  } catch (e) { showError("Voice command failed: " + e.message); }
+}
+
+async function voiceSpeak() {
+  const text = document.getElementById("voiceInput").value.trim() || "Sentinel Personal AI voice ready.";
+  const speak_aloud = document.getElementById("voiceAloud").checked;
+  try { await apiFetch("/api/voice/speak", { method: "POST", body: JSON.stringify({ text, speak_aloud }) }); await refreshState(); }
+  catch (e) { showError("TTS failed: " + e.message); }
+}
+
+function inspectTrace(traceOrTaskId) {
+  document.getElementById("traceFilter").value = traceOrTaskId || "";
+  showTab("audit");
+  searchAudit();
+}
+
+async function searchAudit() {
+  const q = document.getElementById("traceFilter").value.trim();
+  const param = q.startsWith("task-") ? `task_id=${encodeURIComponent(q)}` : (q ? `trace_id=${encodeURIComponent(q)}` : "");
+  try {
+    const res = await apiFetch(`/api/audit?${param}`);
+    loadedAuditEvents = res.events || [];
+    applyAuditFilter();
+  } catch (e) { showError("Audit lookup failed: " + e.message); }
+}
+
+function applyAuditFilter() {
+  const mode = document.getElementById("auditDecisionFilter").value;
+  let items = loadedAuditEvents;
+  if (mode === "denials") {
+    items = items.filter(e => ["DENY", "ERROR", "FAILED", "UNAVAILABLE", "EXPIRED", "INVALIDATED"].includes(String(e.decision || "").toUpperCase()) || String(e.event_type || "").includes("DENIED") || String(e.event_type || "").includes("UNAVAILABLE") || String(e.event_type || "").includes("FAILED"));
+  } else if (mode === "approvals") {
+    items = items.filter(e => String(e.event_type || "").includes("APPROVAL") || String(e.event_type || "").includes("REAUTH"));
+  }
+  renderAudit(items);
+}
+
+function renderTaskCard(t) {
+  const stepsHtml = (t.steps || []).map(s => {
+    const editBtn = (s.arguments && s.arguments.path && !["completed","running","cancelled"].includes(t.status))
+      ? `<button class="secondary" style="padding:2px 8px;font-size:11px;" onclick="editPath('${esc(t.id)}','${esc(s.id)}','${esc(s.arguments.path)}')">Edit Path</button>` : "";
+    const outSummary = s.output && Object.keys(s.output).length
+      ? `<div class="muted">Output: <code>${esc(JSON.stringify(s.output).slice(0, 220))}</code></div>` : "";
+    return `<li><code>${esc(s.agent_id || t.selected_agent_id)}</code> • <b>${esc(s.title)}</b> (${esc(s.tool_name)}) <span class="badge ${esc(s.status)}">${esc(s.status)}</span> ${editBtn}${s.error_message ? `<div style="color:#fca5a5;">Error: ${esc(s.error_message)}</div>` : ""}${outSummary}</li>`;
+  }).join("");
+  return `<div class="item">
+    <div class="row" style="justify-content:space-between;">
+      <div><b>${esc(t.command_text)}</b> <span class="badge ${esc(t.status)}">${esc(t.status)}</span></div>
+      <div class="row">
+        <button class="secondary" onclick="inspectTrace('${esc(t.trace_id)}')">Trace</button>
+        ${["awaiting_approval","planned","paused"].includes(t.status) ? `<button class="secondary" onclick="resumeTask('${esc(t.id)}')">Resume</button>` : ""}
+        ${!["completed","cancelled","failed"].includes(t.status) ? `<button class="danger" onclick="cancelTask('${esc(t.id)}')">Cancel</button>` : ""}
+      </div>
+    </div>
+    <div class="muted">ID: <code>${esc(t.id)}</code> • Trace: <code>${esc(t.trace_id)}</code> • Agent: <code>${esc(t.selected_agent_id)}</code></div>
+    ${t.summary ? `<div>${esc(t.summary)}</div>` : ""}
+    ${t.error_message ? `<div style="color:#fca5a5;">Task Error: ${esc(t.error_message)}</div>` : ""}
+    <ul>${stepsHtml}</ul>
+  </div>`;
+}
+
+function renderEmailInbox(msgs, errorMsg) {
+  const errHtml = errorMsg ? `<div class="item" style="color:#fca5a5;">Inbox error: ${esc(errorMsg)}</div>` : "";
+  const listHtml = msgs.map(m =>
+    `<div class="item"><div class="row" style="justify-content:space-between;"><div><b>${esc(m.subject)}</b> <span class="badge">${esc(m.category || 'general')}</span>${m.is_important ? ' <span class="badge awaiting_approval">important</span>' : ''}</div><button class="secondary" style="padding:3px 9px;font-size:11px;" onclick="startReplyDraft('${esc(m.sender)}','${esc(m.subject)}')">Reply Draft</button></div><div class="muted">${esc(m.sender)} • ${esc(m.received_at)}${(m.attachments && m.attachments.length) ? ` • Attachments: ${esc(m.attachments.map(a => a.name).join(', '))}` : ''}</div><div>${esc(m.snippet)}</div></div>`
+  ).join("") || (!errorMsg ? "<span class='muted'>No messages.</span>" : "");
+  document.getElementById("emailInboxBox").innerHTML = errHtml + listHtml;
+}
+
+function renderAudit(events) {
+  document.getElementById("auditBox").innerHTML = events.map(e =>
+    `<div class="item"><b>${esc(e.event_type)}</b> <span class="badge ${esc(String(e.decision || '').toLowerCase())}">${esc(e.decision || "-")}</span> <span class="muted">actor=${esc(e.actor_id)} task=${esc(e.task_id || '-')} trace=<code>${esc(e.trace_id)}</code> ${esc(e.timestamp)}</span><pre>${esc(JSON.stringify(e.details))}</pre></div>`
+  ).join("") || "<span class='muted'>No audit events matching filter.</span>";
+}
+
+async function refreshState() {
+  try {
+    showError("");
+    const data = await apiFetch("/api/state");
+    latestState = data;
+    const badge = document.getElementById("connStatusBadge");
+    if (badge) { badge.className = "badge ok"; badge.textContent = "Connected"; }
+
+    const sent = data.integrations.sentinelagent;
+    const worker = data.integrations.scheduler_worker || {};
+    const activeCount = (data.agents || []).filter(a => a.status === "active").length;
+    document.getElementById("appBadge").textContent = (data.pending_approvals || []).length;
+
+    document.getElementById("overviewStats").innerHTML = `
+      <div class="stat-box"><div class="muted">Active Agents</div><div class="stat-num">${activeCount} / ${(data.agents || []).length}</div></div>
+      <div class="stat-box"><div class="muted">Pending Approvals</div><div class="stat-num">${(data.pending_approvals || []).length}</div></div>
+      <div class="stat-box"><div class="muted">Scheduled Messages / Reminders</div><div class="stat-num">${(data.messaging?.scheduled_messages || []).length} / ${(data.daily?.reminders || []).length}</div></div>
+    `;
+
+    document.getElementById("healthBox").innerHTML = `
+      <div class="item"><b>SentinelAgent (${esc(sent.mode)})</b> <span class="badge ${sent.health.healthy ? 'ok' : 'failed'}">${sent.health.healthy ? 'healthy' : 'unavailable'}</span> <div class="muted">v1_actions=${esc(sent.capabilities.supports_v1_actions)} signed_approvals=${esc(sent.capabilities.supports_signed_operator_approvals)} enforcement=${esc(sent.capabilities.enforcement_ready)}</div>${sent.health.error ? `<div style="color:#fca5a5;">${esc(sent.health.error)}</div>` : ''}</div>
+      <div class="item"><b>Model</b> (${esc(data.integrations.model.provider)}) <span class="badge ${data.integrations.model.available ? 'ok' : 'failed'}">${data.integrations.model.available ? 'ready' : 'unavailable'}</span></div>
+      <div class="item"><b>Email</b>: <span class="badge">${esc(data.integrations.email.provider)} / ${esc(data.integrations.email.mode)}</span> | <b>Messaging</b>: <span class="badge">${esc(data.integrations.messaging.provider)}</span> | <b>Telegram Mobile</b>: <span class="badge ${esc((data.integrations.telegram_mobile || {}).status || 'stopped')}">${esc((data.integrations.telegram_mobile || {}).status || 'disabled')}</span></div>
+      <div class="item"><b>Pending Outcomes</b>: <span class="badge ${(data.pending_outcomes_count || 0) > 0 ? 'awaiting_approval' : 'ok'}">${data.pending_outcomes_count || 0}</span> | <b>Timezone</b>: ${esc(data.timezone)}</div>
+    `;
+
+    const wc = worker.counters || {};
+    const wq = worker.queues || {};
+    document.getElementById("workerHealthBox").innerHTML = `
+      <div class="item"><b>Worker (${esc(worker.worker_id || 'scheduler')})</b> <span class="badge ${esc(worker.status || 'stopped')}">${esc(worker.status || 'unknown')}</span> <span class="muted">interval=${esc(worker.poll_interval_sec)}s</span></div>
+      <div class="item muted">Last Tick: ${esc(worker.last_tick_at || 'never')} • Last Success: ${esc(worker.last_success_at || 'never')}</div>
+      ${worker.last_error ? `<div class="item" style="color:#fca5a5;">Worker Error: ${esc(worker.last_error)}</div>` : ''}
+      <div class="item muted">Fired Reminders: ${wc.reminders_fired_total ?? 0} • Sent Messages: ${wc.messages_sent_total ?? 0} • Retries: ${wc.messages_retried_total ?? 0} • Re-Auth: ${wc.messages_reauth_required_total ?? 0} • Recovered Claims: ${wc.recovered_claims_total ?? 0}</div>
+      <div class="item muted">Queues — Pending Reminders: ${wq.pending_reminders ?? 0} • Scheduled Messages: <code>${esc(JSON.stringify(wq.scheduled_messages || {}))}</code></div>
+    `;
+
+    document.getElementById("connectionsBox").innerHTML = (data.provider_connections || []).map(c =>
+      `<div class="item"><b>${esc(c.agent_id)}</b> (${esc(c.provider_type)}) <span class="badge ${c.authenticated ? 'ok' : 'awaiting_approval'}">${esc(c.status)}</span> <span class="muted">${esc(c.account_label)}</span></div>`
+    ).join("") || "<span class='muted'>No persisted external connections yet (mock sandboxes active).</span>";
+
+    document.getElementById("agentsBox").innerHTML = (data.agents || []).map(a =>
+      `<div class="item row" style="justify-content:space-between;">
+        <div><b>${esc(a.display_name)}</b> (<code>${esc(a.logical_id)}</code>) <span class="badge ${esc(a.status)}">${esc(a.status)}</span> <span class="badge ${esc(a.availability || 'available')}">${esc(a.availability || 'available')}</span>
+        <div class="muted">${esc(a.health_detail || '')}${a.notes ? ' • ' + esc(a.notes) : ''}</div>
+        <div class="muted">Runtime: <code>${esc(a.runtime_id)}</code> • Tools: ${esc((a.permitted_tools || []).length)}</div></div>
+        <button class="secondary" onclick="toggleAgent(this, '${esc(a.logical_id)}', ${a.status !== 'active'})">${a.status === 'active' ? 'Disable' : 'Enable'}</button>
+      </div>`
+    ).join("");
+
+    const tasksById = {};
+    const stepByTaskStep = {};
+    (data.tasks || []).forEach(t => {
+      tasksById[t.id] = t;
+      (t.steps || []).forEach(s => { stepByTaskStep[`${t.id}:${s.id}`] = s; });
+    });
+
+    const activeTask = (lastActiveTaskId && tasksById[lastActiveTaskId]) || (data.tasks || [])[0] || null;
+    document.getElementById("cmdResultBox").innerHTML = activeTask ? renderTaskCard(activeTask) : "<span class='muted'>No tasks executed yet.</span>";
+
+    const seenApp = new Set();
+    const pendingApps = (data.pending_approvals || []).filter(a => {
+      const k = `${a.task_id}:${a.step_id}:${a.canonical_digest}`;
+      if (seenApp.has(k)) return false;
+      seenApp.add(k); return true;
+    });
+    const nowMs = Date.now();
+    document.getElementById("approvalsBox").innerHTML = pendingApps.map(a => {
+      const taskRef = tasksById[a.task_id];
+      const stepRef = stepByTaskStep[`${a.task_id}:${a.step_id}`];
+      const isExpired = a.expires_at ? (Date.parse(a.expires_at) < nowMs) : false;
+      const targetStr = a.destination || a.workspace || stepRef?.target_resource || "-";
+      const argsJson = stepRef ? JSON.stringify(stepRef.arguments || {}) : "";
+      return `<div class="item">
+        <div><b>${esc(a.summary)}</b> <span class="badge awaiting_approval">${esc(a.tool_name || a.action_type)}</span> ${isExpired ? '<span class="badge expired">EXPIRED</span>' : '<span class="badge ok">valid</span>'} <span class="muted">Agent: <code>${esc(a.requested_by_agent)}</code></span></div>
+        <div class="muted">Target: <code>${esc(targetStr)}</code> • Task: <code>${esc(a.task_id)}</code> • Trace: <code>${esc(taskRef?.trace_id || '-')}</code></div>
+        <div class="muted">Expires: ${esc(a.expires_at || 'none')} • Digest: <code>${esc((a.canonical_digest || '').slice(0, 20))}...</code></div>
+        ${argsJson ? `<div class="muted">Arguments: <code>${esc(argsJson)}</code></div>` : ''}
+        <pre>${esc(a.preview_text)}</pre>
+        <div class="row">
+          <button class="ok" ${isExpired ? 'disabled title="Expired approvals must be regenerated via resume/worker"' : ''} onclick="decideApproval(this, '${esc(a.id)}', true)">Approve</button>
+          <button class="danger" onclick="decideApproval(this, '${esc(a.id)}', false)">Reject</button>
+        </div>
+      </div>`;
+    }).join("") || "<span class='muted'>No pending approvals.</span>";
+
+    document.getElementById("approvalHistoryBox").innerHTML = (data.recent_approvals || []).map(a =>
+      `<div class="item"><b>${esc(a.summary)}</b> <span class="badge ${esc(a.status)}">${esc(a.status)}</span> <span class="badge ${a.approval_proof ? 'ok' : 'stopped'}">${a.approval_proof ? 'Ed25519 Signed' : 'Unsigned'}</span> <div class="muted">Target: <code>${esc(a.destination || a.workspace || '-')}</code> • Decided by: ${esc(a.decision_by || '-')} (${esc(a.invalidated_reason || a.decision_reason || '-')}) • ${esc(a.decided_at || a.created_at)}</div></div>`
+    ).join("") || "<span class='muted'>No past approval decisions yet.</span>";
+
+    const pendOut = data.pending_outcomes_count || 0;
+    document.getElementById("pendingOutCount").textContent = String(pendOut);
+    document.getElementById("reconcileBtn").style.display = pendOut > 0 ? "inline-block" : "none";
+
+    document.getElementById("tasksBox").innerHTML = (data.tasks || []).map(renderTaskCard).join("") || "<span class='muted'>No tasks yet.</span>";
+
+    renderEmailInbox(data.email?.messages || [], data.email?.error || null);
+    document.getElementById("emailDraftsErrorBox").textContent = data.email?.drafts_error ? ("Draft fetch error: " + data.email.drafts_error) : "";
+    document.getElementById("emailDraftsBox").innerHTML = (data.email?.drafts || []).map(d => {
+      const toList = d.to || (d.toRecipients || []).map(r => r.emailAddress?.address).filter(Boolean);
+      const ccList = d.cc || (d.ccRecipients || []).map(r => r.emailAddress?.address).filter(Boolean);
+      const st = String(d.status || "draft").toLowerCase();
+      return `<div class="item">
+        <div class="row" style="justify-content:space-between;">
+          <div><b>${esc(d.subject || "(No subject)")}</b> <span class="badge ${esc(st)}">${esc(st)}</span></div>
+          <div class="row">
+            ${st !== 'sent' ? `<button class="secondary" style="padding:3px 9px;font-size:11px;" onclick="openDraftForEdit('${esc(d.id)}')">Edit</button><button class="ok" style="padding:3px 9px;font-size:11px;" onclick="requestDraftSend('${esc(d.id)}')">Request Gated Send</button>` : ''}
+          </div>
+        </div>
+        <div class="muted">ID: <code>${esc(d.id)}</code> • To: ${esc(toList.join(', '))}${ccList.length ? ' • CC: ' + esc(ccList.join(', ')) : ''}${(d.attachments && d.attachments.length) ? ' • Attachments: ' + esc(d.attachments.join(', ')) : ''}</div>
+        <div class="muted">${esc((d.body_text || d.body?.content || '').slice(0, 140))}</div>
+        ${d.sent_at ? `<div class="muted">Sent at ${esc(d.sent_at)}</div>` : ''}
+      </div>`;
+    }).join("") || "<span class='muted'>No drafts.</span>";
+
+    document.getElementById("msgConvsBox").innerHTML = (data.messaging?.error ? `<div class="item" style="color:#fca5a5;">${esc(data.messaging.error)}</div>` : "") +
+      ((data.messaging?.conversations || []).map(c =>
+        `<div class="item row" style="justify-content:space-between;"><div><b>${esc(c.title)}</b> (${esc(c.provider)}) <div class="muted">${esc(c.conversation_id)}</div></div><button class="secondary" onclick="openConversation('${esc(c.conversation_id)}')">Open</button></div>`
+      ).join("") || "<span class='muted'>No conversations.</span>");
+
+    const tgMob = data.integrations.telegram_mobile || {};
+    const tgNotif = tgMob.notifications || {};
+    const tgSessions = tgMob.pending_approval_sessions || [];
+    const tgActs = tgMob.recent_activity || [];
+    document.getElementById("telegramMobileBox").innerHTML = `
+      <div class="item">
+        <b>Bot Status:</b> <span class="badge ${esc(tgMob.status || 'stopped')}">${esc(tgMob.status || 'disabled')}</span>
+        <span class="muted">Polling=${esc(Boolean(tgMob.polling_enabled))} • Configured=${esc(Boolean(tgMob.configured))} • Authorized Users=${tgMob.authorized_user_ids_count || 0} • Authorized Chats=${tgMob.authorized_chat_ids_count || 0}${tgMob.bot_username ? ' • ' + esc(tgMob.bot_username) : ''}</span>
+      </div>
+      <div class="item muted">Last Update ID: ${tgMob.last_update_id || 0} • Last Success: ${esc(tgMob.last_success_at || 'never')} • Processed=${tgMob.updates_processed_total || 0} • Unauthorized Rejected=${tgMob.unauthorized_attempts_total || 0}</div>
+      <div class="item muted">Notifications — Sent: ${tgNotif.sent || 0} • Pending: ${tgNotif.pending || 0} • Retry Wait: ${tgNotif.retry_wait || 0} • Failed: ${tgNotif.failed || 0}</div>
+      ${tgMob.last_error ? `<div class="item" style="color:#fca5a5;">Telegram Error: ${esc(tgMob.last_error)}</div>` : ''}
+      ${tgSessions.length ? `<div class="item"><b>Pending 2-Step Telegram Approvals (${tgSessions.length}):</b> ${tgSessions.map(s => `<code>${esc(s.approval_id)}</code> [${esc(s.stage)}]`).join(', ')}</div>` : ''}
+      ${tgActs.length ? `<div class="item"><b>Recent Activity:</b> ${tgActs.slice(0, 5).map(u => `<div><code>#${esc(u.update_id)}</code> [${esc(u.status)}] ${esc(u.summary || u.type)}</div>`).join('')}</div>` : '<div class="item muted">No Telegram activity recorded yet.</div>'}
+    `;
+
+    document.getElementById("scheduledMsgsBox").innerHTML = (data.messaging?.scheduled_messages || []).map(j =>
+      `<div class="item">
+        <div class="row" style="justify-content:space-between;">
+          <div><b>${esc(j.conversation_id)}</b> <span class="badge ${esc(j.status)}">${esc(j.status)}</span> <span class="muted">Due: ${esc(j.scheduled_for_utc)} (${esc(j.timezone)})</span></div>
+          <div class="row">
+            ${['pending_approval', 'approval_required'].includes(j.status) ? `<button class="secondary" style="padding:3px 9px;font-size:11px;" onclick="showTab('approvals')">Review Approval</button>` : ''}
+            ${!['sent', 'cancelled'].includes(j.status) ? `<button class="danger" style="padding:3px 9px;font-size:11px;" onclick="cancelScheduledMessage('${esc(j.id)}')">Cancel</button>` : ''}
+          </div>
+        </div>
+        <div>${esc(j.body_text)}</div>
+        <div class="muted">Job: <code>${esc(j.id)}</code> • Trace: <code>${esc(j.trace_id)}</code> • Attempts: ${j.attempt_count}/${j.max_attempts}${j.next_attempt_at_utc ? ' • Next Attempt: ' + esc(j.next_attempt_at_utc) : ''}${j.retry_after_seconds ? ` • Retry-After: ${esc(j.retry_after_seconds)}s` : ''}</div>
+        ${j.last_error ? `<div style="color:#fca5a5;">Error: ${esc(j.last_error)}</div>` : ''}
+        ${j.sent_at_utc ? `<div class="muted">Delivered: ${esc(j.sent_at_utc)} (external_id=${esc(j.external_message_id || '-')})</div>` : ''}
+      </div>`
+    ).join("") || "<span class='muted'>No scheduled messages.</span>";
+
+    document.getElementById("dailyTasksBox").innerHTML = (data.daily?.tasks || []).map(dt =>
+      `<div class="item row" style="justify-content:space-between;"><div><b>${esc(dt.title)}</b> <span class="badge ${dt.overdue ? 'failed' : ''}">${dt.overdue ? 'OVERDUE' : esc(dt.priority)}</span> <span class="badge ${esc(dt.status)}">${esc(dt.status)}</span></div>${dt.status !== 'completed' ? `<button class="ok" onclick="completeDailyTask('${esc(dt.id)}')">Done</button>` : ''}</div>`
+    ).join("") || "<span class='muted'>No daily tasks.</span>";
+
+    document.getElementById("dailyRemsBox").innerHTML = (data.daily?.reminders || []).map(r =>
+      `<div class="item"><b>${esc(r.title)}</b> <span class="badge ${esc(r.status)}">${esc(r.status)}</span> <span class="muted">${esc(r.remind_at_utc)} (${esc(r.timezone)}) • attempts=${r.attempt_count || 0}</span>${r.last_error ? `<div style="color:#fca5a5;">${esc(r.last_error)}</div>` : ''}</div>`
+    ).join("") || "<span class='muted'>No reminders.</span>";
+
+    document.getElementById("dailyEventsBox").innerHTML = (data.daily?.events || []).map(ev =>
+      `<div class="item"><b>${esc(ev.title)}</b> <span class="muted">${esc(ev.start_at_utc)} -> ${esc(ev.end_at_utc)}</span></div>`
+    ).join("") || "<span class='muted'>No events scheduled.</span>";
+
+    document.getElementById("kbDocsBox").innerHTML = (data.knowledge?.documents || []).map(doc =>
+      `<div class="item"><b>${esc(doc.title)}</b> <span class="badge">${esc(doc.file_type)}</span> <span class="badge">${esc(doc.collection)}</span> <span class="muted">${doc.chunk_count} chunks</span></div>`
+    ).join("") || "<span class='muted'>No indexed knowledge documents.</span>";
+
+    document.getElementById("voiceStatusBox").textContent =
+      `STT=${data.integrations.voice.stt_provider} | TTS=${data.integrations.voice.tts_provider} | Telephony enabled=${data.integrations.voice.telephony.enabled}`;
+    document.getElementById("voiceHistoryBox").innerHTML = (data.voice?.interactions || []).map(v =>
+      `<div class="item"><b>${esc(v.mode)}</b> <span class="muted">${esc(v.created_at)}</span><div>In: ${esc(v.input_transcript)}</div><div>Out: ${esc(v.response_text)}</div></div>`
+    ).join("") || "<span class='muted'>No voice interactions recorded.</span>";
+
+    const audits = data.audit_events || [];
+    const denials = audits.filter(e => ["DENY", "ERROR", "FAILED", "UNAVAILABLE"].includes(String(e.decision || "").toUpperCase()));
+    document.getElementById("securitySummaryBox").innerHTML = `
+      <div class="row">
+        <span><b>SentinelAgent</b>: <span class="badge ${sent.health.healthy ? 'ok' : 'failed'}">${sent.health.healthy ? 'healthy' : 'unavailable'}</span></span>
+        <span><b>Worker</b>: <span class="badge ${esc(worker.status || 'stopped')}">${esc(worker.status || 'unknown')}</span></span>
+        <span><b>Pending Outcomes</b>: ${pendOut}</span>
+        <span><b>Recent Denials/Errors</b>: <span class="badge ${denials.length ? 'failed' : 'ok'}">${denials.length}</span></span>
+      </div>
+      ${sent.health.error ? `<div style="color:#fca5a5;margin-top:6px;">Security service outage: ${esc(sent.health.error)}</div>` : ''}
+    `;
+
+    loadedAuditEvents = audits;
+    applyAuditFilter();
+  } catch (e) {
+    if (getToken()) showError("Failed to refresh state: " + e.message);
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  if (getToken()) { document.getElementById("tokenInput").value = getToken(); refreshState(); }
+});
+</script>
+</body>
+</html>
