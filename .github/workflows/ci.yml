@@ -6,19 +6,64 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test-windows:
     runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      NO_PROXY: "127.0.0.1,localhost"
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: sentinel-personal-ai
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: parthasarathi074/sentinelagent
+          ref: main
+          path: sentinelagent
+          persist-credentials: false
+      - name: Check SentinelAgent integration prerequisites
+        shell: pwsh
+        run: |
+          foreach ($file in @(
+            'config/personal-ai-agents.example.json',
+            'scripts/run_audited_runtime.py',
+            'src/sentinelagent/external_actions.py',
+            'src/sentinelagent/env_loader.py'
+          )) {
+            if (-not (Test-Path "sentinelagent/$file" -PathType Leaf)) {
+              throw "SentinelAgent checkout lacks $file. Publish the compatible v1 runtime first."
+            }
+          }
+          git -C sentinelagent rev-parse HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Create isolated SentinelAgent runtime
+        working-directory: sentinelagent
+        run: python -m venv .venv
+      - name: Install SentinelAgent
+        working-directory: sentinelagent
+        run: .\.venv\Scripts\python.exe -m pip install -e .
+      - name: Check SentinelAgent dependencies
+        working-directory: sentinelagent
+        run: .\.venv\Scripts\python.exe -m pip check
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install package and dev dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+      - name: Install Personal AI
+        working-directory: sentinel-personal-ai
+        run: python -m pip install -e ".[dev]"
+      - name: Check Personal AI dependencies
+        working-directory: sentinel-personal-ai
+        run: python -m pip check
       - name: Run Ruff lint
-        run: ruff check src tests
-      - name: Run unit, contract, and security tests
-        run: pytest -v
+        working-directory: sentinel-personal-ai
+        run: python -m ruff check src tests
+      - name: Run full suite including live local security tests
+        working-directory: sentinel-personal-ai
+        run: python -m pytest -v -ra
