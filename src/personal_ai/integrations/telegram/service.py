@@ -1181,6 +1181,48 @@ class TelegramMobileCommandCentre:
         )
         return {"task_id": task.id, "status": task.status.value, "trace_id": task.trace_id}
 
+    def _workspace_result(self, task: TaskRecord) -> str | None:
+        """Show only verified single-step results, never arbitrary tool output."""
+        if task.status != TaskStatus.COMPLETED or len(task.steps) != 1:
+            return None
+        step = task.steps[0]
+        if step.agent_id != "computer-agent" or step.status != StepStatus.COMPLETED:
+            return None
+        output = step.output or {}
+
+        def label(name: str) -> str:
+            # Keep filenames on one line and strip bidirectional control characters.
+            clean = "".join(c if c.isprintable() else " " for c in self._scrub(name))
+            return clean if len(clean) <= 80 else clean[:79] + "…"
+
+        if step.tool_name == "create_directory":
+            path = output.get("relative_path")
+            if isinstance(path, str) and path and (step.verification or {}).get("newly_created") is True:
+                return f"✅ Folder created\n📁 {label(path)}"
+        if step.tool_name != "list_workspace":
+            return None
+        entries = output.get("entries")
+        if not isinstance(entries, list) or not all(
+            isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and isinstance(item.get("is_dir"), bool)
+            for item in entries
+        ):
+            return None
+        if not entries:
+            return "📂 No visible items in this folder."
+        folders = sum(item["is_dir"] for item in entries)
+        files = len(entries) - folders
+        lines = [
+            f"📂 {folders} folder{'s' if folders != 1 else ''} · {files} file{'s' if files != 1 else ''}"
+        ]
+        for item in entries[:15]:
+            icon = "📁" if item["is_dir"] else "📄"
+            lines.append(f"{icon} {label(item['name'])}")
+        if len(entries) > 15:
+            lines.append(f"… and {len(entries) - 15} more items")
+        return "\n".join(lines)
+
     def format_task_summary(self, task: TaskRecord, *, detailed: bool = False) -> str:
         if (
             task.status == TaskStatus.FAILED
@@ -1201,6 +1243,10 @@ class TelegramMobileCommandCentre:
             f"Task {task.id} — Status: {task.status.value.upper()}",
             f"Agent: {task.selected_agent_id} | Trace: {task.trace_id}",
         ]
+        if not detailed:
+            result = self._workspace_result(task)
+            if result:
+                return "\n".join([result, "", *lines])
         if detailed:
             lines.append(f"Created: {task.created_at} | Updated: {task.updated_at}")
             lines.append(f"Command: {self._scrub(task.command_text)}")

@@ -1032,3 +1032,43 @@ def test_telegram_read_only_task_diagnostics_and_unsupported_explanation(tmp_pat
         assert "list_workspace" not in unk_txt
     finally:
         centre.close()
+
+
+def test_workspace_results_in_telegram_reply(tmp_path: Path) -> None:
+    fake = FakeTelegramBotServer()
+    settings = _make_settings(tmp_path, security_mode="mock")
+    centre = PersonalAICommandCentre(settings, telegram_transport=fake.make_transport())
+    try:
+        root = settings.resolved_workspaces()[0]
+        bot = centre.telegram_mobile
+
+        def listing(uid: int) -> str:
+            bot.process_update(_msg_update(uid, "List the files in my authorized workspace"))
+            return fake.sent_messages[-1]["text"]
+
+        assert "No visible items" in listing(901)
+        (root / "TaskManager").mkdir()
+        (root / "TelegramLiveDemo").mkdir()
+        (root / "notes.txt").touch()
+        text = listing(902)
+        assert "2 folders · 1 file" in text
+        assert "📁 TaskManager" in text and "📁 TelegramLiveDemo" in text
+        assert "📄 notes.txt" in text and str(root) not in text
+        assert "COMPLETED" in text and "Trace:" in text
+        for i in range(20):
+            (root / f"report-{i}.txt").touch()
+        assert "… and 8 more items" in listing(903)
+        task = centre.task_manager.list_tasks(limit=1)[0]
+        assert "Output:" in bot.format_task_summary(task, detailed=True)
+        step = task.steps[0]
+        step.output = {"entries": [{"name": f"{settings.operator_token}\nspoof", "is_dir": False}]}
+        reply = bot.format_task_summary(task)
+        assert settings.operator_token not in reply and "\nspoof" not in reply
+        step.tool_name = "create_directory"
+        step.output = {"relative_path": "Demo"}
+        step.verification = {"newly_created": True}
+        assert "📁 Demo" in bot.format_task_summary(task)
+        task.status = TaskStatus.AWAITING_APPROVAL
+        assert "Folder created" not in bot.format_task_summary(task)
+    finally:
+        centre.close()

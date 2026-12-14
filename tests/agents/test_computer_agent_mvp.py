@@ -82,25 +82,14 @@ def test_ollama_provider_structured_plan_with_mock_transport(tmp_path: Path) -> 
         if request.url.path == "/api/tags":
             return httpx.Response(200, json={"models": [{"name": "qwen2.5:3b-instruct"}]})
         if request.url.path == "/api/chat":
-            plan_json = json.dumps(
-                {
-                    "intent_summary": "List workspace files",
-                    "selected_agent_id": "computer-agent",
-                    "steps": [
-                        {
-                            "step_id": "s-1",
-                            "step_index": 0,
-                            "title": "List files",
-                            "agent_id": "computer-agent",
-                            "tool_name": "list_workspace",
-                            "operation": "read",
-                            "target_resource": ".",
-                            "arguments": {"path": "."},
-                            "requires_approval": False,
-                        }
-                    ],
-                }
-            )
+            schema = json.loads(request.content)["format"]
+            assert set(schema["required"]) == {"intent_summary", "selected_agent_id", "tools"}
+            assert schema["properties"]["tools"]["items"]["enum"] == ["list_workspace"]
+            plan_json = json.dumps({
+                "intent_summary": "List workspace files",
+                "selected_agent_id": "computer-agent",
+                "tools": ["list_workspace"],
+            })
             return httpx.Response(200, json={"message": {"content": plan_json}})
         return httpx.Response(404)
 

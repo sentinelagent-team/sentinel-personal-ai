@@ -8,7 +8,16 @@
    - `PERSONAL_AI_MODEL_PROVIDER=ollama`
    - `PERSONAL_AI_OLLAMA_BASE_URL=http://127.0.0.1:11434`
    - `PERSONAL_AI_OLLAMA_MODEL=qwen2.5:3b-instruct`
-3. Invalid/malformed JSON responses fail closed via Pydantic `ExecutionPlan` validation (`ModelProviderError`).
+3. The adapter checks for the configured tag in /api/tags. Use an explicit model tag.
+4. The local rules propose operations for recognized requests. Ollama checks intent,
+   first agent and ordered tools with a strict JSON schema. Unsupported requests and
+   greetings generate no executable steps. A rejection stops the plan. Malformed
+   responses get bounded retries. Conflicting routes fail closed.
+5. Application code keeps the original arguments, dependencies and approval policies.
+   PermissionManager and SentinelAgent still decide execution. Model text cannot add
+   parameters. This mode only handles requests supported by the rule planner.
+6. Test the local model with synthetic inputs before enabling it. The configured
+   Ollama server receives the command text. Keep the endpoint on loopback.
 
 ## Email OAuth Setup (Gmail & Microsoft Graph)
 
